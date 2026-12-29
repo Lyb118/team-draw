@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>桌游随机分组</title>
+<style>
+:root {
+  --bg: #FAF7F2;
+  --card: #FFFFFF;
+  --line: #E8E1D5;
+  --ink: #2C241E;
+  --muted: #8A7E70;
+  --accent: #C85A32;
+  --accent-dark: #A94422;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 56px; }
+header { text-align: center; padding: 8px 0 20px; }
+h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.subtitle { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 1px 2px rgba(44, 36, 30, 0.04);
+}
+.card-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.card-title h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.link-btn {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.link-btn:hover { background: #F6EDE4; }
+.row { display: flex; gap: 8px; }
+.text-input {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 16px;
+  color: var(--ink);
+  background: #FFFEFC;
+}
+.text-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(200, 90, 50, 0.12); }
+.btn {
+  border: 0;
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.05s ease;
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent-dark); }
+.btn-primary:disabled { background: #D9C9BB; cursor: not-allowed; }
+.btn-ghost { background: #F3EDE3; color: var(--ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #F3EDE3;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 6px 6px 12px;
+  font-size: 14px;
+}
+.chip .x {
+  border: 0;
+  background: #E5D8C8;
+  color: #6B5B49;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.hint { margin: 8px 2px 0; font-size: 12px; color: var(--muted); min-height: 16px; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg button {
+  flex: 1;
+  min-width: 52px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: #FFFEFC;
+  color: var(--ink);
+  border-radius: 10px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.seg button:disabled { opacity: 0.4; cursor: not-allowed; }
+.preview { margin: 12px 2px 0; font-size: 13px; color: var(--muted); }
+.main-actions { display: flex; gap: 10px; }
+.main-actions .btn-primary { flex: 1; }
+.result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.team-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  background: #FFFEFC;
+}
+.team-card.settle { animation: settle 0.28s ease; }
+@keyframes settle {
+  0% { transform: translateY(4px); opacity: 0.7; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.team-head { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+.team-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.team-name { font-size: 14px; font-weight: 700; }
+.team-members { font-size: 13px; color: #4A4037; word-break: break-all; }
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(44, 36, 30, 0.42);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  z-index: 40;
+}
+.backdrop.show { opacity: 1; pointer-events: auto; }
+.sheet {
+  position: fixed;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+  bottom: 0;
+  background: var(--bg);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -6px 24px rgba(44, 36, 30, 0.16);
+  transform: translateY(105%);
+  transition: transform 0.28s ease;
+  z-index: 50;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 16px 16px 24px;
+}
+.sheet.show { transform: translateY(0); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.sheet-head h2 { margin: 0; font-size: 16px; }
+.sheet-hint { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+.sheet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: #F3EDE3;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 14px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sheet-chip.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sheet-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.group-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  background: #FFFEFC;
+}
+.group-item .names { font-size: 14px; word-break: break-all; }
+.warn-bar { font-size: 12px; color: #9A5B28; background: #FBEEDD; border: 1px solid #F0D9B8; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.sheet-error { font-size: 12px; color: #B23B2B; margin: 8px 2px 0; min-height: 16px; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); margin-top: 10px; }
+.toggle-row .label { font-size: 14px; }
+.toggle-row .sub { font-size: 12px; color: var(--muted); }
+.switch { position: relative; width: 46px; height: 26px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider {
+  position: absolute;
+  inset: 0;
+  background: #D9C9BB;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.slider::before {
+  content: "";
+  position: absolute;
+  height: 20px;
+  width: 20px;
+  inset-inline-start: 3px;
+  top: 3px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.2s ease;
+}
+.switch input:checked + .slider { background: var(--accent); }
+.switch input:checked + .slider::before { transform: translateX(20px); }
+.danger-btn { width: 100%; background: #F6E4DC; color: #B23B2B; }
+.danger-btn:hover { background: #EFD3C6; }
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%) translateY(20px);
+  background: rgba(44, 36, 30, 0.92);
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 60;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+@media (min-width: 560px) {
+  .wrap { padding-top: 36px; }
+  h1 { font-size: 30px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="mainTitle">桌游随机分组</h1>
+    <p class="subtitle">4–12 人桌游 · 一键均分</p>
+  </header>
+
+  <section class="card">
+    <div class="card-title">
+      <h2 id="rosterTitle">玩家名单 (0/12)</h2>
+      <button class="link-btn" id="clearBtn" hidden>清空</button>
+    </div>
+    <div class="row">
+      <input class="text-input" id="nameInput" placeholder="输入名字，支持批量粘贴，回车添加" autocomplete="off">
+      <button class="btn btn-primary" id="addBtn">添加</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <p class="hint" id="rosterHint"></p>
+    <button class="link-btn" id="sampleBtn">填入 6 人示例</button>
+  </section>
+
+  <section class="card">
+    <div class="card-title">
+      <h2>分组数量</h2>
+    </div>
+    <div class="seg" id="segGroup"></div>
+    <p class="preview" id="sizePreview"></p>
+  </section>
+
+  <section class="card">
+    <div class="main-actions">
+      <button class="btn btn-primary" id="drawBtn">开始分组</button>
+      <button class="btn btn-ghost" id="copyBtn" hidden>复制结果</button>
+    </div>
+    <div class="result-grid" id="resultGrid" style="margin-top:14px"></div>
+  </section>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true">
+  <div class="sheet-head">
+    <h2>固定同队</h2>
+    <button class="link-btn" id="sheetDone">完成</button>
+  </div>
+  <p class="sheet-hint" id="sheetHint">选择 2 人及以上，组成固定同队。</p>
+  <div class="sheet-list" id="sheetChips"></div>
+  <button class="btn btn-primary" id="bindBtn" disabled style="width:100%">绑成一伙</button>
+  <p class="sheet-error" id="sheetError"></p>
+  <div id="groupList"></div>
+  <div class="warn-bar" id="fitWarn" hidden>当前组数下无法满足已设组合，抽签时将自动按纯随机处理</div>
+  <div class="toggle-row">
+    <div>
+      <div class="label">仅下一局生效（抽完自动清空）</div>
+      <div class="sub">关闭后持续生效</div>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="persistToggle">
+      <span class="slider"></span>
+    </label>
+  </div>
+  <button class="btn danger-btn" id="clearAllBtn">清空全部配置</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script id="core-logic">
+function parsePlayerNames(rawText, existingPlayers, maxCount) {
+  if (maxCount === undefined) maxCount = 12;
+  var existing = Array.isArray(existingPlayers) ? existingPlayers : [];
+  var seen = Object.create(null);
+  var players = [];
+  for (var i = 0; i < existing.length; i++) {
+    var n0 = existing[i];
+    if (typeof n0 === 'string' && n0.trim() && !seen[n0]) {
+      seen[n0] = true;
+      players.push(n0);
+    }
+  }
+  var text = rawText == null ? '' : String(rawText);
+  var parts = text.split(/[,，、;；\s]+/);
+  var addedCount = 0;
+  var truncated = false;
+  for (var j = 0; j < parts.length; j++) {
+    var name = parts[j].trim();
+    if (!name) continue;
+    if (seen[name]) continue;
+    if (players.length >= maxCount) { truncated = true; break; }
+    seen[name] = true;
+    players.push(name);
+    addedCount++;
+  }
+  return { players: players, addedCount: addedCount, truncated: truncated };
+}
+
+function computeTeamSizes(n, k) {
+  var base = Math.floor(n / k);
+  var rem = n % k;
+  var sizes = [];
+  for (var i = 0; i < k; i++) {
+    sizes.push(i < rem ? base + 1 : base);
+  }
+  return sizes;
+}
+
+function sanitizePresetGroups(players, presetGroups) {
+  var set = Object.create(null);
+  for (var i = 0; i < players.length; i++) set[players[i]] = true;
+  var used = Object.create(null);
+  var out = [];
+  for (var g = 0; g < presetGroups.length; g++) {
+    var group = presetGroups[g];
+    if (!Array.isArray(group)) continue;
+    var members = [];
+    var localSeen = Object.create(null);
+    for (var m = 0; m < group.length; m++) {
+      var name = group[m];
+      if (typeof name !== 'string') continue;
+      if (set[name] && !used[name] && !localSeen[name]) {
+        localSeen[name] = true;
+        members.push(name);
+      }
+    }
+    if (members.length >= 2) {
+      out.push(members);
+      for (var s = 0; s < members.length; s++) used[members[s]] = true;
+    }
+  }
+  return out;
+}
+
+function shuffle(arr, rng) {
+  for (var i = arr.length - 1; i > 0; i--) {
+    var j = Math.floor(rng() * (i + 1));
+    var t = arr[i];
+    arr[i] = arr[j];
+    arr[j] = t;
+  }
+  return arr;
+}
+
+function findAssignment(groups, caps, rng) {
+  var k = caps.length;
+  var order = [];
+  for (var i = 0; i < groups.length; i++) order.push(i);
+  shuffle(order, rng);
+  order.sort(function (a, b) {
+    return groups[b].length - groups[a].length;
+  });
+  var remCap = caps.slice();
+  var place = new Array(groups.length);
+  function backtrack(idx) {
+    if (idx === order.length) return true;
+    var g = order[idx];
+    var need = groups[g].length;
+    var buckets = [];
+    for (var b = 0; b < k; b++) {
+      if (remCap[b] >= need) buckets.push(b);
+    }
+    shuffle(buckets, rng);
+    for (var q = 0; q < buckets.length; q++) {
+      var bucket = buckets[q];
+      remCap[bucket] -= need;
+      place[g] = bucket;
+      if (backtrack(idx + 1)) return true;
+      remCap[bucket] += need;
+      place[g] = -1;
+    }
+    return false;
+  }
+  if (!backtrack(0)) return null;
+  return place;
+}
+
+function canFitPresetGroups(n, k, validGroups) {
+  if (!Array.isArray(validGroups) || validGroups.length === 0) return true;
+  var caps = computeTeamSizes(n, k);
+  var rng = Math.random;
+  return findAssignment(validGroups, caps, rng) !== null;
+}
+function assignTeams(players, groupCount, presetGroups, rng) {
+  if (rng === undefined) rng = Math.random;
+  var n = players.length;
+  var k = groupCount;
+  var sizes = computeTeamSizes(n, k);
+  var buckets = [];
+  for (var i = 0; i < k; i++) buckets.push([]);
+
+  var valid = sanitizePresetGroups(players, presetGroups || []);
+  var usedPresets = false;
+  var degraded = false;
+  var inPreset = Object.create(null);
+
+  if (valid.length > 0) {
+    var place = findAssignment(valid, sizes, rng);
+    if (place) {
+      usedPresets = true;
+      for (var g = 0; g < valid.length; g++) {
+        var bucket = place[g];
+        for (var m = 0; m < valid[g].length; m++) {
+          buckets[bucket].push(valid[g][m]);
+          inPreset[valid[g][m]] = true;
+        }
+      }
+    } else {
+      degraded = true;
+    }
+  }
+
+  var free = [];
+  for (var p = 0; p < players.length; p++) {
+    if (!inPreset[players[p]]) free.push(players[p]);
+  }
+  shuffle(free, rng);
+
+  var fi = 0;
+  for (var b = 0; b < k; b++) {
+    while (buckets[b].length < sizes[b]) {
+      buckets[b].push(free[fi++]);
+    }
+  }
+
+  for (var t = 0; t < k; t++) shuffle(buckets[t], rng);
+  shuffle(buckets, rng);
+
+  return { teams: buckets, usedPresets: usedPresets, degraded: degraded };
+}
+
+function updatePrefsAfterDraw(prefs) {
+  var groups = (prefs && Array.isArray(prefs.groups)) ? prefs.groups : [];
+  var persist = !!(prefs && prefs.persist);
+  if (persist) {
+    return { groups: groups, persist: true };
+  }
+  return { groups: [], persist: false };
+}
+</script>
+<script id="app-logic">
+var LS_ROSTER = 'bg_team_roster_v1';
+var LS_PREFS = 'bg_team_prefs_v1';
+var TEAM_META = [
+  { name: '红队', color: '#D9534F' },
+  { name: '蓝队', color: '#4A90D9' },
+  { name: '绿队', color: '#5AA469' },
+  { name: '黄队', color: '#D89B2A' },
+  { name: '紫队', color: '#8E6BB5' },
+  { name: '橙队', color: '#E07B39' }
+];
+
+var state = {
+  players: [],
+  groupCount: 2,
+  prefs: { groups: [], persist: false },
+  animating: false,
+  hasResult: false,
+  sheetSel: [],
+  lastResult: []
+};
+
+var $ = function (id) { return document.getElementById(id); };
+
+function loadRoster() {
+  try {
+    var raw = localStorage.getItem(LS_ROSTER);
+    if (!raw) return;
+    var data = JSON.parse(raw);
+    if (Array.isArray(data.players)) {
+      state.players = data.players.filter(function (p) { return typeof p === 'string' && p.trim(); });
+    }
+    if (typeof data.groupCount === 'number' && data.groupCount >= 2 && data.groupCount <= 6) {
+      state.groupCount = data.groupCount;
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function saveRoster() {
+  try {
+    localStorage.setItem(LS_ROSTER, JSON.stringify({ players: state.players, groupCount: state.groupCount }));
+  } catch (e) { /* ignore */ }
+}
+
+function loadPrefs() {
+  try {
+    var raw = localStorage.getItem(LS_PREFS);
+    if (!raw) return;
+    var data = JSON.parse(raw);
+    if (Array.isArray(data.groups)) state.prefs.groups = data.groups;
+    if (typeof data.persist === 'boolean') state.prefs.persist = data.persist;
+  } catch (e) { /* ignore */ }
+}
+
+function savePrefs() {
+  try {
+    localStorage.setItem(LS_PREFS, JSON.stringify(state.prefs));
+  } catch (e) { /* ignore */ }
+}
+
+function setRosterHint(msg, isWarn) {
+  var el = $('rosterHint');
+  el.textContent = msg || '';
+}
+
+function renderRoster() {
+  $('rosterTitle').textContent = '玩家名单 (' + state.players.length + '/12)';
+  $('clearBtn').hidden = state.players.length === 0;
+  $('sampleBtn').hidden = state.players.length > 0;
+  var chips = $('chips');
+  chips.innerHTML = '';
+  for (var i = 0; i < state.players.length; i++) {
+    (function (name) {
+      var chip = document.createElement('span');
+      chip.className = 'chip';
+      var label = document.createElement('span');
+      label.textContent = name;
+      var x = document.createElement('button');
+      x.className = 'x';
+      x.textContent = '×';
+      x.type = 'button';
+      x.setAttribute('aria-label', '移除 ' + name);
+      x.addEventListener('click', function () {
+        if (state.animating) return;
+        state.players = state.players.filter(function (p) { return p !== name; });
+        state.prefs.groups = sanitizePresetGroups(state.players, state.prefs.groups);
+        saveRoster();
+        savePrefs();
+        renderAll();
+      });
+      chip.appendChild(label);
+      chip.appendChild(x);
+      chips.appendChild(chip);
+    })(state.players[i]);
+  }
+}
+
+function renderSeg() {
+  var seg = $('segGroup');
+  seg.innerHTML = '';
+  var maxK = Math.min(6, state.players.length);
+  for (var k = 2; k <= 6; k++) {
+    (function (kk) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = kk + ' 组';
+      btn.disabled = kk > maxK;
+      if (kk === state.groupCount) btn.className = 'on';
+      btn.addEventListener('click', function () {
+        if (state.animating) return;
+        if (kk > maxK) return;
+        state.groupCount = kk;
+        saveRoster();
+        renderAll();
+      });
+      seg.appendChild(btn);
+    })(k);
+  }
+}
+
+function renderPreview() {
+  var n = state.players.length;
+  var el = $('sizePreview');
+  if (n < 4) {
+    el.textContent = '至少添加 4 位玩家（当前 ' + n + ' 人）';
+    return;
+  }
+  var sizes = computeTeamSizes(n, state.groupCount);
+  el.textContent = n + ' 人分 ' + state.groupCount + ' 组：' + sizes.join(' + ');
+}
+
+function ensureValidGroupCount() {
+  var maxK = Math.max(2, Math.min(6, state.players.length));
+  if (state.players.length >= 2 && state.groupCount > state.players.length) {
+    state.groupCount = maxK;
+  }
+  if (state.groupCount > maxK) state.groupCount = maxK;
+}
+
+function renderDrawBtn() {
+  var n = state.players.length;
+  var btn = $('drawBtn');
+  btn.disabled = n < 4 || state.animating;
+  btn.textContent = state.animating ? '抽签中…' : (state.hasResult ? '重新分组' : '开始分组');
+}
+
+function renderAll() {
+  ensureValidGroupCount();
+  renderRoster();
+  renderSeg();
+  renderPreview();
+  renderDrawBtn();
+  renderFitWarn();
+  renderSheet();
+}
+function resultText(teams) {
+  var lines = [];
+  for (var i = 0; i < teams.length; i++) {
+    var meta = TEAM_META[i % TEAM_META.length];
+    lines.push(meta.name + '：' + teams[i].join('、'));
+  }
+  return lines.join('\n');
+}
+
+function renderResult(teams, settle) {
+  var grid = $('resultGrid');
+  grid.innerHTML = '';
+  for (var i = 0; i < teams.length; i++) {
+    var meta = TEAM_META[i % TEAM_META.length];
+    var card = document.createElement('div');
+    card.className = 'team-card' + (settle ? ' settle' : '');
+    var head = document.createElement('div');
+    head.className = 'team-head';
+    var dot = document.createElement('span');
+    dot.className = 'team-dot';
+    dot.style.background = meta.color;
+    var name = document.createElement('span');
+    name.className = 'team-name';
+    name.textContent = meta.name;
+    head.appendChild(dot);
+    head.appendChild(name);
+    var members = document.createElement('div');
+    members.className = 'team-members';
+    members.textContent = teams[i].join('、');
+    card.appendChild(head);
+    card.appendChild(members);
+    grid.appendChild(card);
+  }
+}
+
+var toastTimer = null;
+function toast(msg) {
+  var el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove('show'); }, 1600);
+}
+
+function legacyCopy(text) {
+  var ta = null;
+  try {
+    ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    var copied = document.execCommand('copy');
+    if (!copied) {
+      toast('复制失败，请手动复制');
+      return;
+    }
+    toast('已复制分组结果');
+  } catch (e) {
+    toast('复制失败，请手动复制');
+  } finally {
+    if (ta && ta.parentNode) document.body.removeChild(ta);
+  }
+}
+
+function copyResult() {
+  var text = resultText(state.lastResult);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () {
+      toast('已复制分组结果');
+    }, function () {
+      legacyCopy(text);
+    });
+  } else {
+    legacyCopy(text);
+  }
+}
+
+function previewGrouping() {
+  var arr = state.players.slice();
+  shuffle(arr, Math.random);
+  var sizes = computeTeamSizes(arr.length, state.groupCount);
+  var teams = [];
+  var idx = 0;
+  for (var i = 0; i < state.groupCount; i++) {
+    teams.push(arr.slice(idx, idx + sizes[i]));
+    idx += sizes[i];
+  }
+  return teams;
+}
+
+function animateDraw(finalTeams) {
+  var total = 1300;
+  var elapsed = 0;
+  function step(delay) {
+    renderResult(previewGrouping(), false);
+    elapsed += delay;
+    if (elapsed >= total) {
+      renderResult(finalTeams, true);
+      state.lastResult = finalTeams;
+      state.animating = false;
+      state.hasResult = true;
+      $('copyBtn').hidden = false;
+      renderDrawBtn();
+      renderAll();
+      return;
+    }
+    var next = elapsed < 520 ? 75 : (elapsed < 940 ? 140 : 230);
+    setTimeout(function () { step(next); }, next);
+  }
+  step(75);
+}
+
+function startDraw() {
+  if (state.players.length < 4 || state.animating) return;
+  state.animating = true;
+  state.hasResult = false;
+  $('copyBtn').hidden = true;
+  renderDrawBtn();
+  var finalTeams = assignTeams(state.players, state.groupCount, state.prefs.groups).teams;
+  state.prefs = updatePrefsAfterDraw(state.prefs);
+  savePrefs();
+  animateDraw(finalTeams);
+}
+function validPresetGroups() {
+  return sanitizePresetGroups(state.players, state.prefs.groups);
+}
+
+function renderFitWarn() {
+  var groups = validPresetGroups();
+  var n = state.players.length;
+  var show = groups.length > 0 && n >= 4 && !canFitPresetGroups(n, state.groupCount, groups);
+  $('fitWarn').hidden = !show;
+}
+
+function renderSheetChips() {
+  var container = $('sheetChips');
+  container.innerHTML = '';
+  var occupied = Object.create(null);
+  var groups = validPresetGroups();
+  for (var i = 0; i < groups.length; i++) {
+    for (var j = 0; j < groups[i].length; j++) occupied[groups[i][j]] = true;
+  }
+  var freePlayers = state.players.filter(function (p) { return !occupied[p]; });
+  state.sheetSel = state.sheetSel.filter(function (p) { return freePlayers.indexOf(p) >= 0; });
+  var selSet = Object.create(null);
+  for (var s = 0; s < state.sheetSel.length; s++) selSet[state.sheetSel[s]] = true;
+  $('sheetHint').textContent = freePlayers.length === 0 ? '没有可选择的玩家。' : '选择 2 人及以上，组成固定同队。';
+  for (var f = 0; f < freePlayers.length; f++) {
+    (function (name) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'sheet-chip' + (selSet[name] ? ' sel' : '');
+      chip.textContent = name;
+      chip.addEventListener('click', function () {
+        var idx = state.sheetSel.indexOf(name);
+        if (idx >= 0) state.sheetSel.splice(idx, 1);
+        else state.sheetSel.push(name);
+        renderSheet();
+      });
+      container.appendChild(chip);
+    })(freePlayers[f]);
+  }
+  $('bindBtn').disabled = state.sheetSel.length < 2;
+}
+
+function renderGroupList() {
+  var container = $('groupList');
+  container.innerHTML = '';
+  var groups = validPresetGroups();
+  if (groups.length === 0) {
+    var empty = document.createElement('p');
+    empty.className = 'sheet-hint';
+    empty.textContent = '暂无固定同队。';
+    container.appendChild(empty);
+    return;
+  }
+  for (var i = 0; i < groups.length; i++) {
+    (function (names) {
+      var item = document.createElement('div');
+      item.className = 'group-item';
+      var label = document.createElement('span');
+      label.className = 'names';
+      label.textContent = names.join(' + ');
+      var rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'link-btn';
+      rm.textContent = '移除';
+      rm.addEventListener('click', function () {
+        state.prefs.groups = sanitizePresetGroups(state.players, state.prefs.groups);
+        var key = names.join('\u0001');
+        state.prefs.groups = state.prefs.groups.filter(function (g) {
+          return g.join('\u0001') !== key;
+        });
+        savePrefs();
+        renderAll();
+      });
+      item.appendChild(label);
+      item.appendChild(rm);
+      container.appendChild(item);
+    })(groups[i]);
+  }
+}
+
+function renderSheet() {
+  renderSheetChips();
+  renderGroupList();
+  renderFitWarn();
+  $('persistToggle').checked = !state.prefs.persist;
+}
+
+function bindGroup() {
+  if (state.sheetSel.length < 2) return;
+  var candidate = state.sheetSel.slice();
+  var all = validPresetGroups().concat([candidate]);
+  var clean = sanitizePresetGroups(state.players, all);
+  $('sheetError').textContent = '';
+  if (!canFitPresetGroups(state.players.length, state.groupCount, clean)) {
+    $('sheetError').textContent = '当前人数与组数下无法满足该组合，请调整人数或组数。';
+    return;
+  }
+  state.prefs.groups.push(candidate);
+  state.sheetSel = [];
+  savePrefs();
+  renderAll();
+}
+
+function openSheet() {
+  $('backdrop').classList.add('show');
+  $('sheet').classList.add('show');
+  renderSheet();
+}
+
+function closeSheet() {
+  $('backdrop').classList.remove('show');
+  $('sheet').classList.remove('show');
+  $('sheetError').textContent = '';
+  state.sheetSel = [];
+}
+
+function handleAdd() {
+  if (state.animating) return;
+  var input = $('nameInput');
+  var raw = input.value;
+  var result = parsePlayerNames(raw, state.players, 12);
+  state.players = result.players;
+  input.value = '';
+  saveRoster();
+  renderAll();
+  if (result.truncated) {
+    setRosterHint('最多 12 人，已忽略超出部分');
+  } else if (result.addedCount > 0) {
+    setRosterHint('已添加 ' + result.addedCount + ' 人');
+  } else if (raw.trim()) {
+    setRosterHint('未新增（名字重复或为空）');
+  } else {
+    setRosterHint('');
+  }
+}
+
+var tapTimes = [];
+$('addBtn').addEventListener('click', handleAdd);
+$('nameInput').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); handleAdd(); }
+});
+$('clearBtn').addEventListener('click', function () {
+  if (state.animating) return;
+  state.players = [];
+  state.prefs.groups = sanitizePresetGroups(state.players, state.prefs.groups);
+  saveRoster();
+  savePrefs();
+  renderAll();
+});
+$('sampleBtn').addEventListener('click', function () {
+  if (state.animating) return;
+  var sample = ['张三', '李四', '王五', '赵六', '孙七', '周八'];
+  state.players = parsePlayerNames(sample.join('、'), state.players, 12).players;
+  saveRoster();
+  renderAll();
+});
+$('drawBtn').addEventListener('click', startDraw);
+$('copyBtn').addEventListener('click', copyResult);
+$('bindBtn').addEventListener('click', bindGroup);
+$('clearAllBtn').addEventListener('click', function () {
+  state.prefs.groups = [];
+  state.prefs.persist = false;
+  state.sheetSel = [];
+  savePrefs();
+  renderAll();
+});
+$('persistToggle').addEventListener('change', function () {
+  state.prefs.persist = !$('persistToggle').checked;
+  savePrefs();
+});
+$('backdrop').addEventListener('click', closeSheet);
+$('sheetDone').addEventListener('click', closeSheet);
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') closeSheet();
+});
+$('mainTitle').addEventListener('click', function () {
+  if (state.animating) return;
+  var now = Date.now();
+  tapTimes.push(now);
+  while (tapTimes.length && now - tapTimes[0] > 1500) tapTimes.shift();
+  if (tapTimes.length >= 5) {
+    tapTimes = [];
+    openSheet();
+  }
+});
+
+loadRoster();
+loadPrefs();
+ensureValidGroupCount();
+renderAll();
+</script>
+</body>
+</html>
