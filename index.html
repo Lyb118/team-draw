@@ -32,6 +32,7 @@ h1 {
   letter-spacing: 1px;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 .subtitle { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
@@ -62,7 +63,7 @@ h1 {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 10px 12px;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--ink);
   background: #FFFEFC;
 }
@@ -318,7 +319,7 @@ h1 {
 function parsePlayerNames(rawText, existingPlayers, maxCount) {
   if (maxCount === undefined) maxCount = 12;
   var existing = Array.isArray(existingPlayers) ? existingPlayers : [];
-  var seen = {};
+  var seen = Object.create(null);
   var players = [];
   for (var i = 0; i < existing.length; i++) {
     var n0 = existing[i];
@@ -354,15 +355,15 @@ function computeTeamSizes(n, k) {
 }
 
 function sanitizePresetGroups(players, presetGroups) {
-  var set = {};
+  var set = Object.create(null);
   for (var i = 0; i < players.length; i++) set[players[i]] = true;
-  var used = {};
+  var used = Object.create(null);
   var out = [];
   for (var g = 0; g < presetGroups.length; g++) {
     var group = presetGroups[g];
     if (!Array.isArray(group)) continue;
     var members = [];
-    var localSeen = {};
+    var localSeen = Object.create(null);
     for (var m = 0; m < group.length; m++) {
       var name = group[m];
       if (typeof name !== 'string') continue;
@@ -393,10 +394,9 @@ function findAssignment(groups, caps, rng) {
   var k = caps.length;
   var order = [];
   for (var i = 0; i < groups.length; i++) order.push(i);
+  shuffle(order, rng);
   order.sort(function (a, b) {
-    var d = groups[b].length - groups[a].length;
-    if (d !== 0) return d;
-    return rng() - 0.5;
+    return groups[b].length - groups[a].length;
   });
   var remCap = caps.slice();
   var place = new Array(groups.length);
@@ -440,7 +440,7 @@ function assignTeams(players, groupCount, presetGroups, rng) {
   var valid = sanitizePresetGroups(players, presetGroups || []);
   var usedPresets = false;
   var degraded = false;
-  var inPreset = {};
+  var inPreset = Object.create(null);
 
   if (valid.length > 0) {
     var place = findAssignment(valid, sizes, rng);
@@ -569,8 +569,11 @@ function renderRoster() {
       x.type = 'button';
       x.setAttribute('aria-label', '移除 ' + name);
       x.addEventListener('click', function () {
+        if (state.animating) return;
         state.players = state.players.filter(function (p) { return p !== name; });
+        state.prefs.groups = sanitizePresetGroups(state.players, state.prefs.groups);
         saveRoster();
+        savePrefs();
         renderAll();
       });
       chip.appendChild(label);
@@ -592,6 +595,7 @@ function renderSeg() {
       btn.disabled = kk > maxK;
       if (kk === state.groupCount) btn.className = 'on';
       btn.addEventListener('click', function () {
+        if (state.animating) return;
         if (kk > maxK) return;
         state.groupCount = kk;
         saveRoster();
@@ -682,19 +686,26 @@ function toast(msg) {
 }
 
 function legacyCopy(text) {
+  var ta = null;
   try {
-    var ta = document.createElement('textarea');
+    ta = document.createElement('textarea');
     ta.value = text;
     ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
+    ta.setSelectionRange(0, text.length);
+    var copied = document.execCommand('copy');
+    if (!copied) {
+      toast('复制失败，请手动复制');
+      return;
+    }
     toast('已复制分组结果');
   } catch (e) {
     toast('复制失败，请手动复制');
+  } finally {
+    if (ta && ta.parentNode) document.body.removeChild(ta);
   }
 }
 
@@ -752,7 +763,7 @@ function startDraw() {
   state.hasResult = false;
   $('copyBtn').hidden = true;
   renderDrawBtn();
-  var finalTeams = assignTeams(state.players, state.groupCount, state.prefs.groups);
+  var finalTeams = assignTeams(state.players, state.groupCount, state.prefs.groups).teams;
   state.prefs = updatePrefsAfterDraw(state.prefs);
   savePrefs();
   animateDraw(finalTeams);
@@ -771,14 +782,14 @@ function renderFitWarn() {
 function renderSheetChips() {
   var container = $('sheetChips');
   container.innerHTML = '';
-  var occupied = {};
+  var occupied = Object.create(null);
   var groups = validPresetGroups();
   for (var i = 0; i < groups.length; i++) {
     for (var j = 0; j < groups[i].length; j++) occupied[groups[i][j]] = true;
   }
   var freePlayers = state.players.filter(function (p) { return !occupied[p]; });
   state.sheetSel = state.sheetSel.filter(function (p) { return freePlayers.indexOf(p) >= 0; });
-  var selSet = {};
+  var selSet = Object.create(null);
   for (var s = 0; s < state.sheetSel.length; s++) selSet[state.sheetSel[s]] = true;
   $('sheetHint').textContent = freePlayers.length === 0 ? '没有可选择的玩家。' : '选择 2 人及以上，组成固定同队。';
   for (var f = 0; f < freePlayers.length; f++) {
@@ -822,8 +833,10 @@ function renderGroupList() {
       rm.className = 'link-btn';
       rm.textContent = '移除';
       rm.addEventListener('click', function () {
+        state.prefs.groups = sanitizePresetGroups(state.players, state.prefs.groups);
+        var key = names.join('\u0001');
         state.prefs.groups = state.prefs.groups.filter(function (g) {
-          return g.join('\u0001') !== names.join('\u0001');
+          return g.join('\u0001') !== key;
         });
         savePrefs();
         renderAll();
@@ -839,7 +852,7 @@ function renderSheet() {
   renderSheetChips();
   renderGroupList();
   renderFitWarn();
-  $('persistToggle').checked = state.prefs.persist;
+  $('persistToggle').checked = !state.prefs.persist;
 }
 
 function bindGroup() {
@@ -872,6 +885,7 @@ function closeSheet() {
 }
 
 function handleAdd() {
+  if (state.animating) return;
   var input = $('nameInput');
   var raw = input.value;
   var result = parsePlayerNames(raw, state.players, 12);
@@ -896,11 +910,15 @@ $('nameInput').addEventListener('keydown', function (e) {
   if (e.key === 'Enter') { e.preventDefault(); handleAdd(); }
 });
 $('clearBtn').addEventListener('click', function () {
+  if (state.animating) return;
   state.players = [];
+  state.prefs.groups = sanitizePresetGroups(state.players, state.prefs.groups);
   saveRoster();
+  savePrefs();
   renderAll();
 });
 $('sampleBtn').addEventListener('click', function () {
+  if (state.animating) return;
   var sample = ['张三', '李四', '王五', '赵六', '孙七', '周八'];
   state.players = parsePlayerNames(sample.join('、'), state.players, 12).players;
   saveRoster();
@@ -917,7 +935,7 @@ $('clearAllBtn').addEventListener('click', function () {
   renderAll();
 });
 $('persistToggle').addEventListener('change', function () {
-  state.prefs.persist = $('persistToggle').checked;
+  state.prefs.persist = !$('persistToggle').checked;
   savePrefs();
 });
 $('backdrop').addEventListener('click', closeSheet);
@@ -926,6 +944,7 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') closeSheet();
 });
 $('mainTitle').addEventListener('click', function () {
+  if (state.animating) return;
   var now = Date.now();
   tapTimes.push(now);
   while (tapTimes.length && now - tapTimes[0] > 1500) tapTimes.shift();
